@@ -5,6 +5,8 @@ import torch
 import yfinance as yf
 from chronos import BaseChronosPipeline
 
+COMPANIES = {"1": "AAPL", "2": "MSFT", "3": "NVDA"}
+
 
 def predict(model, prices, days):
     pipe = BaseChronosPipeline.from_pretrained(model, device_map="cpu")
@@ -12,23 +14,23 @@ def predict(model, prices, days):
     return mean[0].numpy()
 
 
-ticker = input("Компанія (APPLE, MICRFOSOFT, NVIDIA): ")
-days = int(input("Днів прогнозу (5, 10, 30): "))
+ticker = COMPANIES[input("Компания (1 - Apple, 2 - Microsoft, 3 - NVIDIA): ")]
+days = int(input("Дней прогноза (5, 10, 30): "))
 close = yf.Ticker(ticker).history(period="2y")["Close"].dropna()
 
 for model in ["amazon/chronos-bolt-small", "amazon/chronos-t5-small"]:
     error = close[-10:].values - predict(model, close[:-10], 10)
-    print(model, "MAE:", np.mean(np.abs(error)), "RMSE:", np.sqrt(np.mean(error ** 2)))
-
-
+    print(f"{model}: MAE = {np.mean(np.abs(error)):.2f}, RMSE = {np.sqrt(np.mean(error ** 2)):.2f}")
 
 forecast = predict("amazon/chronos-bolt-small", close, days)
 dates = pd.bdate_range(close.index[-1], periods=days + 1)[1:]
-result = pd.DataFrame({"date": dates.date, "price": forecast, "change_%": (forecast / close.iloc[-1] - 1) * 100})
-print(result)
-result.to_csv("stock_predictions.csv", index=False)
+print(f"\n{ticker}, сейчас: ${close.iloc[-1]:.2f}")
+for date, price in zip(dates, forecast):
+    print(f"{date.date()}: Цена - ${price:.2f}")
 
-plt.plot(close[-120:], label="Історія")
+pd.DataFrame({"date": dates.date, "price": forecast}).to_csv("stock_predictions.csv", index=False)
+
+plt.plot(close[-120:], label="История")
 plt.plot(dates, forecast, "r--", label="Прогноз")
 plt.axvline(close.index[-1], color="black", linestyle=":")
 plt.legend()
